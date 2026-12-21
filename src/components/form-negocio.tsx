@@ -25,6 +25,11 @@ import { ETAPAS, ROTULO_ETAPA, type Etapa, type Negocio } from '@/lib/tipos'
 
 export type ClienteOpcao = { id: string; nome: string }
 
+/** Identifica o diálogo aberto: id do negócio em edição, ou `'novo'`. */
+export function chaveDialogoNegocio(negocio?: Pick<Negocio, 'id'>): string {
+  return negocio?.id ?? 'novo'
+}
+
 function Campo({ id, rotulo, erro, children }: { id: string; rotulo: string; erro?: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
@@ -93,7 +98,10 @@ function SeletorCliente({
   )
 }
 
-/** Diálogo controlado: o pai monta o componente (com `key`) para abrir e desmonta no `aoFechar`. */
+/**
+ * Diálogo controlado: o pai monta o componente (com `key`) para abrir e desmonta no `aoFechar`.
+ * `aoFechar` recebe a chave do diálogo (id do negócio, ou `'novo'`) para o pai fechar só este.
+ */
 export function FormNegocio({
   negocio,
   clientes,
@@ -101,13 +109,24 @@ export function FormNegocio({
 }: {
   negocio?: Negocio
   clientes: ClienteOpcao[]
-  aoFechar: () => void
+  aoFechar: (chave: string) => void
 }) {
   const [erros, setErros] = useState<Record<string, string>>({})
   const [clienteId, setClienteId] = useState(negocio?.cliente_id ?? '')
   const [etapa, setEtapa] = useState<Etapa>(negocio?.etapa ?? 'lead')
   const [pendente, iniciar] = useTransition()
   const [confirmando, setConfirmando] = useState(false)
+  const chave = chaveDialogoNegocio(negocio)
+
+  // Enquanto salva/exclui, o diálogo não pode ser dispensado (Esc, fora, X): ao terminar,
+  // a ação fecha este diálogo, e não outro aberto nesse meio-tempo.
+  function aoMudarAberto(aberto: boolean) {
+    if (!aberto && !pendente) aoFechar(chave)
+  }
+
+  function aoMudarConfirmacao(aberto: boolean) {
+    if (aberto || !pendente) setConfirmando(aberto)
+  }
 
   function aoEnviar(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
@@ -120,7 +139,7 @@ export function FormNegocio({
         const r = negocio ? await atualizarNegocio(negocio.id, form) : await criarNegocio(form)
         if (r.ok) {
           toast.success('Negócio salvo.')
-          aoFechar()
+          aoFechar(chave)
         } else {
           setErros(r.campos ?? {})
           toast.error(r.erro)
@@ -138,7 +157,7 @@ export function FormNegocio({
         const r = await excluirNegocio(negocio.id)
         if (r.ok) {
           toast.success('Negócio excluído.')
-          aoFechar()
+          aoFechar(chave)
         } else {
           toast.error(r.erro)
           setConfirmando(false)
@@ -151,7 +170,7 @@ export function FormNegocio({
   }
 
   return (
-    <Dialog open onOpenChange={(v) => !v && aoFechar()}>
+    <Dialog open onOpenChange={aoMudarAberto}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{negocio ? 'Editar negócio' : 'Novo negócio'}</DialogTitle>
@@ -202,7 +221,7 @@ export function FormNegocio({
           </div>
           <DialogFooter className="sm:justify-between">
             {negocio ? (
-              <AlertDialog open={confirmando} onOpenChange={setConfirmando}>
+              <AlertDialog open={confirmando} onOpenChange={aoMudarConfirmacao}>
                 <AlertDialogTrigger asChild>
                   <Button type="button" variant="outline" disabled={pendente}>
                     Excluir

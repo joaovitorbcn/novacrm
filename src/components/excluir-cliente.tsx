@@ -29,6 +29,11 @@ export function ExcluirCliente({
   const [aberto, setAberto] = useState(false)
   const [pendente, iniciar] = useTransition()
 
+  // Enquanto exclui, não fecha (Esc): o fim da ação é que fecha este diálogo.
+  function aoMudar(valor: boolean) {
+    if (valor || !pendente) setAberto(valor)
+  }
+
   function confirmar() {
     iniciar(async () => {
       try {
@@ -46,7 +51,7 @@ export function ExcluirCliente({
   }
 
   return (
-    <AlertDialog open={aberto} onOpenChange={setAberto}>
+    <AlertDialog open={aberto} onOpenChange={aoMudar}>
       <AlertDialogTrigger asChild>{children}</AlertDialogTrigger>
       <AlertDialogContent>
         <AlertDialogHeader>

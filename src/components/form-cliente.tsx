@@ -46,6 +46,8 @@ export function FormCliente({ cliente, children }: { cliente?: Cliente; children
   const [pendente, iniciar] = useTransition()
 
   function aoMudar(valor: boolean) {
+    // Enquanto salva, não fecha (Esc, fora, X): o fim da ação é que fecha este diálogo.
+    if (!valor && pendente) return
     setAberto(valor)
     if (valor) {
       setErros({})

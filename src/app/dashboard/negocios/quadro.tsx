@@ -16,7 +16,7 @@ import {
 } from '@dnd-kit/core'
 import { Plus } from 'lucide-react'
 import { toast } from 'sonner'
-import { FormNegocio, type ClienteOpcao } from '@/components/form-negocio'
+import { chaveDialogoNegocio, FormNegocio, type ClienteOpcao } from '@/components/form-negocio'
 import { Button } from '@/components/ui/button'
 import { formatarData, formatarMoeda } from '@/lib/formato'
 import {
@@ -234,10 +234,11 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
 
       {dialogo && (
         <FormNegocio
-          key={dialogo.negocio?.id ?? 'novo'}
+          key={chaveDialogoNegocio(dialogo.negocio)}
           negocio={dialogo.negocio}
           clientes={clientes}
-          aoFechar={() => setDialogo(null)}
+          // Fecha só se o diálogo aberto ainda é o que pediu (uma ação atrasada não fecha outro).
+          aoFechar={(chave) => setDialogo((d) => (d && chaveDialogoNegocio(d.negocio) === chave ? null : d))}
         />
       )}
     </div>
