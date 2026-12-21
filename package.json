@@ -7,7 +7,8 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed:gerar": "tsx scripts/seed/escrever.ts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
