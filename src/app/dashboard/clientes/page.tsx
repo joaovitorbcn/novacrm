@@ -1,5 +1,6 @@
 import { Suspense } from 'react'
 import Link from 'next/link'
+import { redirect } from 'next/navigation'
 import { Pencil, Plus, Trash2 } from 'lucide-react'
 import { ExcluirCliente } from '@/components/excluir-cliente'
 import { FiltrosClientes } from '@/components/filtros-clientes'
@@ -9,6 +10,7 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarData } from '@/lib/formato'
+import { normalizarPagina } from '@/lib/paginacao'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { ROTULO_STATUS, STATUS_CLIENTE, type Cliente, type StatusCliente } from '@/lib/tipos'
 import { escaparBusca } from '@/lib/validacao'
@@ -42,7 +44,7 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
   const q = escaparBusca(um(sp.q))
   const statusBruto = um(sp.status)
   const status = (STATUS_CLIENTE as string[]).includes(statusBruto) ? statusBruto : ''
-  const pagina = Math.max(1, Math.floor(Number(um(sp.pagina))) || 1)
+  const pagina = normalizarPagina(um(sp.pagina))
   const de = (pagina - 1) * POR_PAGINA
 
   const supabase = await criarClienteServidor()
@@ -54,6 +56,14 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
     .order('id')
     .range(de, de + POR_PAGINA - 1)
 
+  if (error?.code === 'PGRST103') {
+    // Página além do fim (ex.: excluiu o último da última página): volta à última válida.
+    let contagem = supabase.from('clientes').select('id', { count: 'exact', head: true })
+    if (q) contagem = contagem.or(`nome.ilike.%${q}%,empresa.ilike.%${q}%`)
+    if (status) contagem = contagem.eq('status', status)
+    const { count: n } = await contagem
+    redirect(hrefPagina(q, status, Math.max(1, Math.ceil((n ?? 0) / POR_PAGINA))))
+  }
   if (error) {
     return <p className="text-sm text-destructive">Não foi possível carregar os clientes. Tente novamente.</p>
   }
