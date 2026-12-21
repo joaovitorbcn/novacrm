@@ -2,6 +2,7 @@ import { dentroDosUltimosDias } from './datas'
 import { ETAPAS, ETAPAS_ABERTAS, type Etapa, type Negocio } from './tipos'
 
 const JANELA_FECHADOS_DIAS = 90
+const DIA_MS = 24 * 60 * 60 * 1000
 
 /** Calcula `etapa` e `fechado_em` ao mudar de etapa (única fonte da regra). */
 export function aplicarMudancaDeEtapa(
@@ -27,6 +28,16 @@ export function montarQuadro<T extends Negocio>(negocios: T[], agora: Date): Rec
     quadro[e].sort((a, b) => b.criado_em.localeCompare(a.criado_em))
   }
   return quadro
+}
+
+/**
+ * Filtro PostgREST (`.or(...)`) que pré-seleciona no banco o que o quadro pode mostrar:
+ * etapas abertas, ou fechamento a partir de `agora` − (janela + 1 dia). É só otimização:
+ * a margem de um dia garante um superconjunto, e `montarQuadro` continua decidindo.
+ */
+export function filtroQuadroServidor(agora: Date): string {
+  const corte = new Date(agora.getTime() - (JANELA_FECHADOS_DIAS + 1) * DIA_MS).toISOString()
+  return `etapa.in.(${ETAPAS_ABERTAS.join(',')}),fechado_em.gte."${corte}"`
 }
 
 export function resumoColuna(lista: Negocio[]): { quantidade: number; total: number } {

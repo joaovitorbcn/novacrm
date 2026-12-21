@@ -8,6 +8,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarMoeda } from '@/lib/formato'
 import { calcularIndicadores, funil, receitaPorMes } from '@/lib/indicadores'
+import { buscarTodos } from '@/lib/supabase/buscar-todos'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { ROTULO_ETAPA, type Cliente, type NegocioComCliente } from '@/lib/tipos'
 
@@ -24,16 +25,19 @@ function Vazio() {
 
 async function VisaoGeral() {
   const supabase = await criarClienteServidor()
+  // Paginado: uma consulta única seria cortada em max_rows (1000) linhas.
   const [clientesRes, negociosRes] = await Promise.all([
-    supabase.from('clientes').select('*'),
-    supabase.from('negocios').select('*, clientes(nome)'),
+    buscarTodos<Cliente>((de, ate) => supabase.from('clientes').select('*').order('id').range(de, ate)),
+    buscarTodos<NegocioComCliente>((de, ate) =>
+      supabase.from('negocios').select('*, clientes(nome)').order('id').range(de, ate),
+    ),
   ])
   if (clientesRes.error || negociosRes.error) {
     return <p className="text-sm text-destructive">Não foi possível carregar os dados. Tente novamente.</p>
   }
 
-  const clientes = (clientesRes.data ?? []) as Cliente[]
-  const negocios = (negociosRes.data ?? []) as NegocioComCliente[]
+  const clientes = clientesRes.data
+  const negocios = negociosRes.data
   const agora = new Date()
 
   const ind = calcularIndicadores(clientes, negocios, agora)

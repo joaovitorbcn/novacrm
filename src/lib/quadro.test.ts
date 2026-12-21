@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { concluirMovimento, registrarMovimento, aplicarMovimentosPendentes, aplicarMudancaDeEtapa, montarQuadro, moverCartao, resumoColuna, restaurarCartao } from './quadro'
+import { concluirMovimento, registrarMovimento, aplicarMovimentosPendentes, aplicarMudancaDeEtapa, filtroQuadroServidor, montarQuadro, moverCartao, resumoColuna, restaurarCartao } from './quadro'
 import { ETAPAS, type Negocio } from './tipos'
 
 const agora = new Date('2026-12-18T15:00:00Z')
@@ -157,5 +157,34 @@ describe('mesmo cartão arrastado duas vezes em voo', () => {
   it('movimento único que falha volta para a etapa original', () => {
     const p = registrarMovimento(undefined, A, 'ganho')
     expect(concluirMovimento(p, 'ganho', false)).toEqual({ pendente: null, restaurar: 'lead' })
+  })
+})
+
+describe('filtroQuadroServidor', () => {
+  const filtro = filtroQuadroServidor(agora)
+  const corte = filtro.match(/fechado_em\.gte\."([^"]+)"/)![1]
+  // Avalia o filtro como o PostgREST faria.
+  const passa = (n: Negocio) =>
+    ['lead', 'contato', 'proposta', 'negociacao'].includes(n.etapa) ||
+    (n.fechado_em !== null && new Date(n.fechado_em).getTime() >= new Date(corte).getTime())
+
+  it('monta o filtro com as etapas abertas e corte de 91 dias (valor entre aspas)', () => {
+    expect(filtro).toBe(`etapa.in.(lead,contato,proposta,negociacao),fechado_em.gte."${diasAtras(91)}"`)
+  })
+
+  it('nunca exclui o que montarQuadro mostraria (inclusive no limite de 90 dias)', () => {
+    const casos = [
+      negocio({ id: 'aberto-velho', etapa: 'lead', criado_em: diasAtras(400) }),
+      negocio({ id: 'ganho-90', etapa: 'ganho', fechado_em: diasAtras(90) }),
+      negocio({ id: 'perdido-0', etapa: 'perdido', fechado_em: agora.toISOString() }),
+      negocio({ id: 'ganho-89', etapa: 'ganho', fechado_em: diasAtras(89.99) }),
+      negocio({ id: 'ganho-100', etapa: 'ganho', fechado_em: diasAtras(100) }),
+      negocio({ id: 'perdido-sem-data', etapa: 'perdido', fechado_em: null }),
+    ]
+    const q = montarQuadro(casos, agora)
+    const mostrados = ETAPAS.flatMap((e) => q[e].map((n) => n.id))
+    for (const id of mostrados) expect(passa(casos.find((n) => n.id === id)!)).toBe(true)
+    expect(passa(casos.find((n) => n.id === 'ganho-100')!)).toBe(false)
+    expect(passa(casos.find((n) => n.id === 'perdido-sem-data')!)).toBe(false)
   })
 })
