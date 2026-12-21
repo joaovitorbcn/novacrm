@@ -29,6 +29,8 @@ describe('escaparBusca', () => {
     expect(escaparBusca('Silva, (Ltda) 100%')).toBe('Silva Ltda 100')
     expect(escaparBusca('"Alfa": Tech')).toBe('Alfa Tech')
     expect(escaparBusca('a*b\\c')).toBe('a b c')
+    expect(escaparBusca('a_b')).toBe('a b')
+    expect(escaparBusca('_')).toBe('')
     expect(escaparBusca('  ')).toBe('')
   })
 })
@@ -69,5 +71,30 @@ describe('negocioSchema', () => {
     expect(
       negocioSchema.parse({ titulo: 'X', valor: '1.000,00', cliente_id: id, etapa: 'lead', previsao_fechamento: '' }),
     ).toMatchObject({ valor: 1000, previsao_fechamento: null })
+  })
+
+  it('rejeita valor alto demais e mais de 2 casas decimais', () => {
+    const base = { titulo: 'X', cliente_id: crypto.randomUUID(), etapa: 'lead' }
+    const erro = (valor: string) => {
+      const r = negocioSchema.safeParse({ ...base, valor })
+      return r.success ? null : errosDeCampo(r.error).valor
+    }
+    expect(erro('10000000000')).toBe('Valor muito alto.')
+    expect(erro('9.999.999.999,99')).toBeNull()
+    expect(erro('1,234')).toBe('Use no máximo 2 casas decimais.')
+    expect(erro('1500.555')).toBe('Use no máximo 2 casas decimais.')
+    expect(negocioSchema.parse({ ...base, valor: '15.500,50' }).valor).toBe(15500.5)
+    expect(negocioSchema.parse({ ...base, valor: 'R$ 2.000' }).valor).toBe(2000)
+    expect(negocioSchema.parse({ ...base, valor: '1500.5' }).valor).toBe(1500.5)
+  })
+
+  it('valida previsão como data real', () => {
+    const base = { titulo: 'X', valor: '1', cliente_id: crypto.randomUUID(), etapa: 'lead' }
+    const ok = (previsao_fechamento?: string) => negocioSchema.safeParse({ ...base, previsao_fechamento }).success
+    expect(ok('2026-13-45')).toBe(false)
+    expect(ok('2026-02-30')).toBe(false)
+    expect(ok('2026-02-28')).toBe(true)
+    expect(ok('')).toBe(true)
+    expect(ok(undefined)).toBe(true)
   })
 })

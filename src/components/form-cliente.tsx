@@ -61,13 +61,17 @@ export function FormCliente({ cliente, children }: { cliente?: Cliente; children
 
   function enviar(form: FormData) {
     iniciar(async () => {
-      const r = cliente ? await atualizarCliente(cliente.id, form) : await criarCliente(form)
-      if (r.ok) {
-        toast.success('Cliente salvo.')
-        setAberto(false)
-      } else {
-        setErros(r.campos ?? {})
-        toast.error(r.erro)
+      try {
+        const r = cliente ? await atualizarCliente(cliente.id, form) : await criarCliente(form)
+        if (r.ok) {
+          toast.success('Cliente salvo.')
+          setAberto(false)
+        } else {
+          setErros(r.campos ?? {})
+          toast.error(r.erro)
+        }
+      } catch {
+        toast.error('Não foi possível salvar o cliente. Tente novamente.')
       }
     })
   }

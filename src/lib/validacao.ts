@@ -30,7 +30,14 @@ export function parseValorBRL(texto: string): number | null {
 
 /** Remove caracteres que quebram o filtro `.or(...)` do PostgREST ou funcionam como curinga. */
 export function escaparBusca(termo: string): string {
-  return termo.replace(/[,()%*\\":]/g, ' ').replace(/\s+/g, ' ').trim()
+  return termo.replace(/[,()%*_\\":]/g, ' ').replace(/\s+/g, ' ').trim()
+}
+
+/** Confirma que `AAAA-MM-DD` é um dia real do calendário. */
+function dataReal(v: string): boolean {
+  const [a, m, d] = v.split('-').map(Number)
+  const dt = new Date(Date.UTC(a, m - 1, d))
+  return dt.getUTCFullYear() === a && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
 }
 
 const textoOpcional = z
@@ -71,6 +78,14 @@ export const negocioSchema = z.object({
         ctx.addIssue({ code: 'custom', message: 'Informe um valor válido.' })
         return z.NEVER
       }
+      if (n >= 1e10) {
+        ctx.addIssue({ code: 'custom', message: 'Valor muito alto.' })
+        return z.NEVER
+      }
+      if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) {
+        ctx.addIssue({ code: 'custom', message: 'Use no máximo 2 casas decimais.' })
+        return z.NEVER
+      }
       return n
     }),
   cliente_id: z.uuid({ error: 'Selecione um cliente.' }),
@@ -79,7 +94,7 @@ export const negocioSchema = z.object({
     .string()
     .nullish()
     .transform((v) => (v ?? '').trim())
-    .pipe(z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.')]))
+    .pipe(z.union([z.literal(''), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Data inválida.').refine(dataReal, 'Data inválida.')]))
     .transform((v) => (v === '' ? null : v)),
 })
 

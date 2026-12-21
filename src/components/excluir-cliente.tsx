@@ -31,12 +31,16 @@ export function ExcluirCliente({
 
   function confirmar() {
     iniciar(async () => {
-      const r = await excluirCliente(id)
-      if (r.ok) {
-        toast.success('Cliente excluído.')
-        setAberto(false)
-      } else {
-        toast.error(r.erro)
+      try {
+        const r = await excluirCliente(id)
+        if (r.ok) {
+          toast.success('Cliente excluído.')
+          setAberto(false)
+        } else {
+          toast.error(r.erro)
+        }
+      } catch {
+        toast.error('Não foi possível excluir o cliente. Tente novamente.')
       }
     })
   }
@@ -48,7 +52,11 @@ export function ExcluirCliente({
         <AlertDialogHeader>
           <AlertDialogTitle>Excluir {nome}?</AlertDialogTitle>
           <AlertDialogDescription>
-            Os {negocios} negócios ligados a este cliente também serão excluídos.
+            {negocios === 0
+              ? 'Este cliente não tem negócios ligados.'
+              : negocios === 1
+                ? 'O negócio ligado a este cliente também será excluído.'
+                : `Os ${negocios} negócios ligados a este cliente também serão excluídos.`}
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
