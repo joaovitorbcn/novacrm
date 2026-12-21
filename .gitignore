@@ -45,3 +45,6 @@ next-env.d.ts
 .superpowers/
 supabase/.temp/
 supabase/seed.local.sql
+
+# Playwright MCP (logs/snapshots, em qualquer pasta)
+.playwright-mcp/
