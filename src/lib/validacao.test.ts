@@ -81,6 +81,10 @@ describe('negocioSchema', () => {
     }
     expect(erro('10000000000')).toBe('Valor muito alto.')
     expect(erro('9.999.999.999,99')).toBeNull()
+    expect(erro('637.861.786,30')).toBeNull()
+    expect(negocioSchema.parse({ ...base, valor: '637.861.786,30' }).valor).toBe(637861786.3)
+    expect(erro('19,99')).toBeNull()
+    expect(erro('0,07')).toBeNull()
     expect(erro('1,234')).toBe('Use no máximo 2 casas decimais.')
     expect(erro('1500.555')).toBe('Use no máximo 2 casas decimais.')
     expect(negocioSchema.parse({ ...base, valor: '15.500,50' }).valor).toBe(15500.5)

@@ -4,6 +4,7 @@ import { useId, useRef, useState } from 'react'
 import {
   DndContext,
   DragOverlay,
+  KeyboardSensor,
   PointerSensor,
   TouchSensor,
   useDraggable,
@@ -62,6 +63,15 @@ function CartaoArrastavel({ negocio, aoAbrir }: { negocio: NegocioComCliente; ao
       ref={setNodeRef}
       {...listeners}
       {...attributes}
+      onKeyDown={(e) => {
+        // Enter abre a edição; Espaço fica com o dnd-kit para pegar/soltar o cartão.
+        if (e.key === 'Enter' && e.target === e.currentTarget && !isDragging) {
+          e.preventDefault()
+          aoAbrir()
+          return
+        }
+        listeners?.onKeyDown?.(e)
+      }}
       onClick={aoAbrir}
       className={`touch-manipulation ${isDragging ? 'opacity-40' : ''}`}
     >
@@ -125,6 +135,9 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
   const sensores = useSensors(
     useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
+    useSensor(KeyboardSensor, {
+      keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'] },
+    }),
   )
 
   function localizar(id: string): NegocioComCliente | null {
@@ -140,12 +153,21 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
     setAtivo(localizar(String(e.active.id)))
   }
 
-  async function aoSoltar(e: DragEndEvent) {
-    setAtivo(null)
+  function liberarClique() {
     // O clique que sucede o arraste não deve abrir a edição.
     setTimeout(() => {
       arrastou.current = false
     }, 0)
+  }
+
+  function aoCancelar() {
+    setAtivo(null)
+    liberarClique()
+  }
+
+  async function aoSoltar(e: DragEndEvent) {
+    setAtivo(null)
+    liberarClique()
 
     if (!e.over) return
     const id = String(e.active.id)
@@ -200,7 +222,7 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
         sensors={sensores}
         onDragStart={aoComecar}
         onDragEnd={aoSoltar}
-        onDragCancel={() => setAtivo(null)}
+        onDragCancel={aoCancelar}
       >
         <div className="flex items-start gap-3 overflow-x-auto pb-2">
           {ETAPAS.map((etapa) => (

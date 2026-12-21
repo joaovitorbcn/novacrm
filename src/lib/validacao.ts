@@ -3,8 +3,8 @@ import { ETAPAS, STATUS_CLIENTE } from './tipos'
 
 const MILHAR = /^\d{1,3}(\.\d{3})+$/
 
-/** Converte texto digitado (formato brasileiro ou simples) em número ≥ 0; inválido → null. */
-export function parseValorBRL(texto: string): number | null {
+/** Normaliza texto digitado (formato brasileiro ou simples) para string numérica com ponto decimal; inválido → null. */
+export function normalizarValorBRL(texto: string): string | null {
   const t = texto.replace(/R\$/gi, '').replace(/\s/g, '')
   if (!t || !/^[\d.,]+$/.test(t)) return null
 
@@ -24,6 +24,13 @@ export function parseValorBRL(texto: string): number | null {
     return null
   }
 
+  return normalizado
+}
+
+/** Converte texto digitado (formato brasileiro ou simples) em número ≥ 0; inválido → null. */
+export function parseValorBRL(texto: string): number | null {
+  const normalizado = normalizarValorBRL(texto)
+  if (normalizado === null) return null
   const n = Number(normalizado)
   return Number.isFinite(n) && n >= 0 ? n : null
 }
@@ -82,7 +89,7 @@ export const negocioSchema = z.object({
         ctx.addIssue({ code: 'custom', message: 'Valor muito alto.' })
         return z.NEVER
       }
-      if (Math.abs(n * 100 - Math.round(n * 100)) > 1e-6) {
+      if (!/^\d+(\.\d{1,2})?$/.test(normalizarValorBRL(v) ?? '')) {
         ctx.addIssue({ code: 'custom', message: 'Use no máximo 2 casas decimais.' })
         return z.NEVER
       }
