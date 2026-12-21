@@ -32,3 +32,52 @@ export function montarQuadro<T extends Negocio>(negocios: T[], agora: Date): Rec
 export function resumoColuna(lista: Negocio[]): { quantidade: number; total: number } {
   return { quantidade: lista.length, total: lista.reduce((s, n) => s + n.valor, 0) }
 }
+
+function achar<T extends Negocio>(quadro: Record<Etapa, T[]>, id: string): T | null {
+  for (const e of ETAPAS) {
+    const n = quadro[e].find((x) => x.id === id)
+    if (n) return n
+  }
+  return null
+}
+
+function inserirOrdenado<T extends Negocio>(lista: T[], n: T): T[] {
+  return [...lista, n].sort((a, b) => b.criado_em.localeCompare(a.criado_em))
+}
+
+/** Move um cartão para outra coluna (atualiza etapa/fechado_em). Id ausente ou mesma etapa → mesmo quadro. */
+export function moverCartao<T extends Negocio>(
+  quadro: Record<Etapa, T[]>,
+  id: string,
+  destino: Etapa,
+  agora: Date,
+): Record<Etapa, T[]> {
+  const n = achar(quadro, id)
+  if (!n || n.etapa === destino) return quadro
+  const movido = { ...n, ...aplicarMudancaDeEtapa(n, destino, agora) }
+  return {
+    ...quadro,
+    [n.etapa]: quadro[n.etapa].filter((x) => x.id !== id),
+    [destino]: inserirOrdenado(quadro[destino], movido),
+  }
+}
+
+/** Reaplica movimentos ainda em voo (id → etapa de destino) sobre dados novos do servidor. */
+export function aplicarMovimentosPendentes<T extends Negocio>(
+  quadro: Record<Etapa, T[]>,
+  pendentes: Record<string, Etapa>,
+  agora: Date,
+): Record<Etapa, T[]> {
+  let q = quadro
+  for (const [id, destino] of Object.entries(pendentes)) q = moverCartao(q, id, destino, agora)
+  return q
+}
+
+/** Desfaz um único movimento: recoloca o cartão original na sua coluna, sem tocar nos demais. */
+export function restaurarCartao<T extends Negocio>(quadro: Record<Etapa, T[]>, original: T): Record<Etapa, T[]> {
+  if (!achar(quadro, original.id)) return quadro
+  const semEle = Object.fromEntries(
+    ETAPAS.map((e) => [e, quadro[e].filter((x) => x.id !== original.id)]),
+  ) as Record<Etapa, T[]>
+  return { ...semEle, [original.etapa]: inserirOrdenado(semEle[original.etapa], original) }
+}

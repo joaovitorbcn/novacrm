@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aplicarMudancaDeEtapa, montarQuadro, resumoColuna } from './quadro'
+import { aplicarMovimentosPendentes, aplicarMudancaDeEtapa, montarQuadro, moverCartao, resumoColuna, restaurarCartao } from './quadro'
 import { ETAPAS, type Negocio } from './tipos'
 
 const agora = new Date('2026-12-18T15:00:00Z')
@@ -96,5 +96,37 @@ describe('resumoColuna', () => {
   })
   it('lista vazia', () => {
     expect(resumoColuna([])).toEqual({ quantidade: 0, total: 0 })
+  })
+})
+
+describe('movimentos concorrentes', () => {
+  const base = () =>
+    montarQuadro(
+      [negocio({ id: 'A', etapa: 'lead' }), negocio({ id: 'B', etapa: 'lead', criado_em: '2026-12-02T00:00:00Z' })],
+      agora,
+    )
+
+  it('reaplica movimento pendente sobre dados novos do servidor', () => {
+    const q = aplicarMovimentosPendentes(base(), { B: 'ganho' }, agora)
+    expect(q.lead.map((n) => n.id)).toEqual(['A'])
+    expect(q.ganho[0]).toMatchObject({ id: 'B', etapa: 'ganho', fechado_em: agora.toISOString() })
+  })
+  it('sem pendentes devolve o mesmo quadro', () => {
+    const b = base()
+    expect(aplicarMovimentosPendentes(b, {}, agora)).toBe(b)
+  })
+  it('reverter um cartão preserva o movimento do outro', () => {
+    const original = base().lead.find((n) => n.id === 'A')!
+    let q = moverCartao(base(), 'A', 'contato', agora)
+    q = moverCartao(q, 'B', 'proposta', agora)
+    q = restaurarCartao(q, original)
+    expect(q.lead.map((n) => n.id)).toEqual(['A'])
+    expect(q.contato).toEqual([])
+    expect(q.proposta.map((n) => n.id)).toEqual(['B'])
+  })
+  it('restaurar cartão que sumiu do servidor não o ressuscita', () => {
+    const original = base().lead[0]
+    const vazio = montarQuadro([], agora)
+    expect(restaurarCartao(vazio, original)).toBe(vazio)
   })
 })

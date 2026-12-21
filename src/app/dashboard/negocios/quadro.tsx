@@ -18,7 +18,7 @@ import { toast } from 'sonner'
 import { FormNegocio, type ClienteOpcao } from '@/components/form-negocio'
 import { Button } from '@/components/ui/button'
 import { formatarData, formatarMoeda } from '@/lib/formato'
-import { aplicarMudancaDeEtapa, resumoColuna } from '@/lib/quadro'
+import { aplicarMovimentosPendentes, moverCartao, resumoColuna, restaurarCartao } from '@/lib/quadro'
 import { ETAPAS, ROTULO_ETAPA, type Etapa, type NegocioComCliente } from '@/lib/tipos'
 import { moverNegocio } from './actions'
 
@@ -92,22 +92,22 @@ function Coluna({
   )
 }
 
-function inserirOrdenado(lista: NegocioComCliente[], n: NegocioComCliente): NegocioComCliente[] {
-  return [...lista, n].sort((a, b) => b.criado_em.localeCompare(a.criado_em))
-}
-
 export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuadro; clientes: ClienteOpcao[] }) {
   const idDnd = useId()
   const [quadro, setQuadro] = useState(quadroServidor)
   const [propsAnteriores, setPropsAnteriores] = useState(quadroServidor)
+  // Movimentos ainda esperando a Server Action: id → cartão original e etapa de destino.
+  const [pendentes, setPendentes] = useState<Record<string, { original: NegocioComCliente; destino: Etapa }>>({})
   const [ativo, setAtivo] = useState<NegocioComCliente | null>(null)
   const [dialogo, setDialogo] = useState<{ negocio?: NegocioComCliente } | null>(null)
   const arrastou = useRef(false)
 
-  // Ressincroniza com o servidor (após revalidatePath) sem useEffect.
+  // Ressincroniza com o servidor (após revalidatePath) sem useEffect,
+  // reaplicando os movimentos que ainda estão em voo.
   if (propsAnteriores !== quadroServidor) {
     setPropsAnteriores(quadroServidor)
-    setQuadro(quadroServidor)
+    const destinos = Object.fromEntries(Object.entries(pendentes).map(([id, p]) => [id, p.destino]))
+    setQuadro(aplicarMovimentosPendentes(quadroServidor, destinos, new Date()))
   }
 
   const sensores = useSensors(
@@ -141,25 +141,23 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
     const negocio = localizar(id)
     if (!negocio || !ETAPAS.includes(destino) || negocio.etapa === destino) return
 
-    const anterior = quadro
-    const movido: NegocioComCliente = {
-      ...negocio,
-      ...aplicarMudancaDeEtapa(negocio, destino, new Date()),
-    }
-    setQuadro({
-      ...quadro,
-      [negocio.etapa]: quadro[negocio.etapa].filter((n) => n.id !== id),
-      [destino]: inserirOrdenado(quadro[destino], movido),
-    })
+    setPendentes((p) => ({ ...p, [id]: { original: negocio, destino } }))
+    setQuadro((q) => moverCartao(q, id, destino, new Date()))
 
+    let falhou = false
     try {
       const r = await moverNegocio(id, destino)
-      if (!r.ok) {
-        setQuadro(anterior)
-        toast.error('Não foi possível mover o negócio.')
-      }
+      falhou = !r.ok
     } catch {
-      setQuadro(anterior)
+      falhou = true
+    }
+    setPendentes((p) => {
+      const resto = { ...p }
+      delete resto[id]
+      return resto
+    })
+    if (falhou) {
+      setQuadro((q) => restaurarCartao(q, negocio))
       toast.error('Não foi possível mover o negócio.')
     }
   }

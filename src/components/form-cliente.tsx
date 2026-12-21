@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, type ReactNode } from 'react'
+import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { atualizarCliente, criarCliente } from '@/app/dashboard/clientes/actions'
 import { Button } from '@/components/ui/button'
@@ -54,6 +54,11 @@ export function FormCliente({ cliente, children }: { cliente?: Cliente; children
     }
   }
 
+  function aoEnviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    enviar(new FormData(e.currentTarget))
+  }
+
   function enviar(form: FormData) {
     iniciar(async () => {
       const r = cliente ? await atualizarCliente(cliente.id, form) : await criarCliente(form)
@@ -75,7 +80,7 @@ export function FormCliente({ cliente, children }: { cliente?: Cliente; children
           <DialogTitle>{cliente ? 'Editar cliente' : 'Novo cliente'}</DialogTitle>
           <DialogDescription>Informe os dados do cliente. Apenas o nome é obrigatório.</DialogDescription>
         </DialogHeader>
-        <form action={enviar} className="flex flex-col gap-3" noValidate>
+        <form onSubmit={aoEnviar} className="flex flex-col gap-3" noValidate>
           <Campo id="nome" rotulo="Nome" erro={erros.nome}>
             <Input id="nome" name="nome" defaultValue={cliente?.nome ?? ''} aria-invalid={!!erros.nome} />
           </Campo>

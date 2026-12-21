@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useTransition, type ReactNode } from 'react'
+import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { atualizarNegocio, criarNegocio, excluirNegocio } from '@/app/dashboard/negocios/actions'
@@ -109,6 +109,11 @@ export function FormNegocio({
   const [pendente, iniciar] = useTransition()
   const [confirmando, setConfirmando] = useState(false)
 
+  function aoEnviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    enviar(new FormData(e.currentTarget))
+  }
+
   function enviar(form: FormData) {
     iniciar(async () => {
       try {
@@ -152,7 +157,7 @@ export function FormNegocio({
           <DialogTitle>{negocio ? 'Editar negócio' : 'Novo negócio'}</DialogTitle>
           <DialogDescription>Informe os dados do negócio.</DialogDescription>
         </DialogHeader>
-        <form action={enviar} className="flex flex-col gap-3" noValidate>
+        <form onSubmit={aoEnviar} className="flex flex-col gap-3" noValidate>
           <Campo id="titulo" rotulo="Título" erro={erros.titulo}>
             <Input id="titulo" name="titulo" defaultValue={negocio?.titulo ?? ''} aria-invalid={!!erros.titulo} />
           </Campo>
