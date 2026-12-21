@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { usePathname, useRouter, useSearchParams } from 'next/navigation'
 import { Input } from '@/components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'
+import { reconciliarBusca, termoAEnviar } from '@/lib/busca-clientes'
 import { ROTULO_STATUS, STATUS_CLIENTE } from '@/lib/tipos'
 
 export function FiltrosClientes() {
@@ -12,22 +13,35 @@ export function FiltrosClientes() {
   const params = useSearchParams()
   const [busca, setBusca] = useState(params.get('q') ?? '')
   const status = params.get('status') ?? 'todos'
-  const primeira = useRef(true)
   const qUrl = params.get('q') ?? ''
-  // Último termo que este componente enviou à URL (para distinguir de navegação externa).
-  const [enviado, setEnviado] = useState(qUrl)
+  // Termos que este componente enviou à URL e ainda não chegaram (em ordem de envio).
+  // Distingue um envio nosso que chega atrasado de uma navegação externa.
+  const [enviados, setEnviados] = useState<string[]>([])
   const [qAnterior, setQAnterior] = useState(qUrl)
+  const enviadosRef = useRef(enviados)
+  useEffect(() => {
+    enviadosRef.current = enviados
+  }, [enviados])
   // Sempre os parâmetros mais recentes, mesmo dentro de timers/handlers antigos.
   const paramsRef = useRef(params.toString())
   useEffect(() => {
-    paramsRef.current = params.toString()
+    const atual = new URLSearchParams(params.toString())
+    // Se um envio nosso mais novo ainda está em voo, a URL que chegou é antiga: mantém o termo novo.
+    const emVoo = enviadosRef.current
+    if (emVoo.length > 0) {
+      const ultimo = emVoo[emVoo.length - 1]
+      if (ultimo) atual.set('q', ultimo)
+      else atual.delete('q')
+    }
+    paramsRef.current = atual.toString()
   }, [params])
 
-  // Navegação externa (menu lateral, botão Voltar): adota o termo da URL.
+  // A URL mudou: adota o termo só se não foi este componente que o enviou.
   if (qUrl !== qAnterior) {
     setQAnterior(qUrl)
-    if (qUrl !== enviado) setBusca(qUrl)
-    setEnviado(qUrl)
+    const r = reconciliarBusca(qUrl, enviados)
+    setEnviados(r.enviados)
+    if (r.adotar) setBusca(qUrl)
   }
 
   function navegar(mudancas: Record<string, string>) {
@@ -43,13 +57,12 @@ export function FiltrosClientes() {
   }
 
   useEffect(() => {
-    if (primeira.current) {
-      primeira.current = false
-      return
-    }
     const t = setTimeout(() => {
-      setEnviado(busca.trim())
-      navegar({ q: busca.trim() })
+      // Mesmo termo da URL (montagem, Voltar, termo adotado): não navega nem perde `pagina`.
+      const termo = termoAEnviar(busca, paramsRef.current)
+      if (termo === null) return
+      setEnviados((e) => [...e, termo])
+      navegar({ q: termo })
     }, 300)
     return () => clearTimeout(t)
     // eslint-disable-next-line react-hooks/exhaustive-deps
