@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { aplicarMovimentosPendentes, aplicarMudancaDeEtapa, montarQuadro, moverCartao, resumoColuna, restaurarCartao } from './quadro'
+import { concluirMovimento, registrarMovimento, aplicarMovimentosPendentes, aplicarMudancaDeEtapa, montarQuadro, moverCartao, resumoColuna, restaurarCartao } from './quadro'
 import { ETAPAS, type Negocio } from './tipos'
 
 const agora = new Date('2026-12-18T15:00:00Z')
@@ -128,5 +128,34 @@ describe('movimentos concorrentes', () => {
     const original = base().lead[0]
     const vazio = montarQuadro([], agora)
     expect(restaurarCartao(vazio, original)).toBe(vazio)
+  })
+})
+
+describe('mesmo cartão arrastado duas vezes em voo', () => {
+  const A = negocio({ id: 'A', etapa: 'lead' })
+  // 1º: lead→contato, 2º: contato→proposta; servidor processa em série.
+  function simular(ok1: boolean, ok2: boolean) {
+    let p = registrarMovimento(undefined, A, 'contato')
+    p = registrarMovimento(p, { ...A, etapa: 'contato' }, 'proposta')
+    const r1 = concluirMovimento(p, 'contato', ok1)
+    expect(r1.restaurar).toBeNull() // 2º ainda em voo: nada a restaurar, entrada preservada
+    expect(r1.pendente).toMatchObject({ destino: 'proposta', restantes: 1 })
+    return concluirMovimento(r1.pendente!, 'proposta', ok2)
+  }
+  it('1º ok, 2º ok → mantém proposta', () => {
+    expect(simular(true, true)).toEqual({ pendente: null, restaurar: null })
+  })
+  it('1º ok, 2º falha → volta para contato (o que o servidor tem)', () => {
+    expect(simular(true, false)).toEqual({ pendente: null, restaurar: 'contato' })
+  })
+  it('1º falha, 2º ok → mantém proposta', () => {
+    expect(simular(false, true)).toEqual({ pendente: null, restaurar: null })
+  })
+  it('1º falha, 2º falha → volta para lead', () => {
+    expect(simular(false, false)).toEqual({ pendente: null, restaurar: 'lead' })
+  })
+  it('movimento único que falha volta para a etapa original', () => {
+    const p = registrarMovimento(undefined, A, 'ganho')
+    expect(concluirMovimento(p, 'ganho', false)).toEqual({ pendente: null, restaurar: 'lead' })
   })
 })

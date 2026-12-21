@@ -18,11 +18,20 @@ import { toast } from 'sonner'
 import { FormNegocio, type ClienteOpcao } from '@/components/form-negocio'
 import { Button } from '@/components/ui/button'
 import { formatarData, formatarMoeda } from '@/lib/formato'
-import { aplicarMovimentosPendentes, moverCartao, resumoColuna, restaurarCartao } from '@/lib/quadro'
+import {
+  aplicarMovimentosPendentes,
+  concluirMovimento,
+  moverCartao,
+  registrarMovimento,
+  resumoColuna,
+  restaurarCartao,
+  type Pendente,
+} from '@/lib/quadro'
 import { ETAPAS, ROTULO_ETAPA, type Etapa, type NegocioComCliente } from '@/lib/tipos'
 import { moverNegocio } from './actions'
 
 type DadosQuadro = Record<Etapa, NegocioComCliente[]>
+type Estado = { quadro: DadosQuadro; pendentes: Record<string, Pendente<NegocioComCliente>> }
 
 const BORDA_COLUNA: Partial<Record<Etapa, string>> = {
   ganho: 'border-t-2 border-t-emerald-500',
@@ -94,10 +103,10 @@ function Coluna({
 
 export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuadro; clientes: ClienteOpcao[] }) {
   const idDnd = useId()
-  const [quadro, setQuadro] = useState(quadroServidor)
+  // Quadro e movimentos em voo andam juntos para que cada atualização seja atômica.
+  const [estado, setEstado] = useState<Estado>({ quadro: quadroServidor, pendentes: {} })
   const [propsAnteriores, setPropsAnteriores] = useState(quadroServidor)
-  // Movimentos ainda esperando a Server Action: id → cartão original e etapa de destino.
-  const [pendentes, setPendentes] = useState<Record<string, { original: NegocioComCliente; destino: Etapa }>>({})
+  const quadro = estado.quadro
   const [ativo, setAtivo] = useState<NegocioComCliente | null>(null)
   const [dialogo, setDialogo] = useState<{ negocio?: NegocioComCliente } | null>(null)
   const arrastou = useRef(false)
@@ -106,8 +115,11 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
   // reaplicando os movimentos que ainda estão em voo.
   if (propsAnteriores !== quadroServidor) {
     setPropsAnteriores(quadroServidor)
-    const destinos = Object.fromEntries(Object.entries(pendentes).map(([id, p]) => [id, p.destino]))
-    setQuadro(aplicarMovimentosPendentes(quadroServidor, destinos, new Date()))
+    const destinos = Object.fromEntries(Object.entries(estado.pendentes).map(([id, p]) => [id, p.destino]))
+    setEstado({
+      quadro: aplicarMovimentosPendentes(quadroServidor, destinos, new Date()),
+      pendentes: estado.pendentes,
+    })
   }
 
   const sensores = useSensors(
@@ -141,8 +153,10 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
     const negocio = localizar(id)
     if (!negocio || !ETAPAS.includes(destino) || negocio.etapa === destino) return
 
-    setPendentes((p) => ({ ...p, [id]: { original: negocio, destino } }))
-    setQuadro((q) => moverCartao(q, id, destino, new Date()))
+    setEstado((s) => ({
+      quadro: moverCartao(s.quadro, id, destino, new Date()),
+      pendentes: { ...s.pendentes, [id]: registrarMovimento(s.pendentes[id], negocio, destino) },
+    }))
 
     let falhou = false
     try {
@@ -151,15 +165,21 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
     } catch {
       falhou = true
     }
-    setPendentes((p) => {
-      const resto = { ...p }
-      delete resto[id]
-      return resto
+    // Só a última requisição do cartão decide o quadro final (ver concluirMovimento).
+    setEstado((s) => {
+      const atual = s.pendentes[id]
+      if (!atual) return s
+      const { pendente, restaurar } = concluirMovimento(atual, destino, !falhou)
+      const pendentes = { ...s.pendentes }
+      if (pendente) pendentes[id] = pendente
+      else delete pendentes[id]
+      let q = s.quadro
+      if (restaurar) {
+        q = restaurar === atual.original.etapa ? restaurarCartao(q, atual.original) : moverCartao(q, id, restaurar, new Date())
+      }
+      return { quadro: q, pendentes }
     })
-    if (falhou) {
-      setQuadro((q) => restaurarCartao(q, negocio))
-      toast.error('Não foi possível mover o negócio.')
-    }
+    if (falhou) toast.error('Não foi possível mover o negócio.')
   }
 
   function abrir(n: NegocioComCliente) {

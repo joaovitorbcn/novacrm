@@ -81,3 +81,35 @@ export function restaurarCartao<T extends Negocio>(quadro: Record<Etapa, T[]>, o
   ) as Record<Etapa, T[]>
   return { ...semEle, [original.etapa]: inserirOrdenado(semEle[original.etapa], original) }
 }
+
+/** Movimentos em voo de um mesmo cartão (a Server Action roda em série). */
+export type Pendente<T extends Negocio> = {
+  original: T // cartão antes do primeiro movimento em voo
+  destino: Etapa // etapa mais recente pedida (é a que o quadro mostra)
+  confirmado: Etapa // etapa que o servidor tem até agora (última com sucesso, ou a original)
+  restantes: number // requisições ainda em voo
+}
+
+export function registrarMovimento<T extends Negocio>(
+  atual: Pendente<T> | undefined,
+  negocio: T,
+  destino: Etapa,
+): Pendente<T> {
+  if (atual) return { ...atual, destino, restantes: atual.restantes + 1 }
+  return { original: negocio, destino, confirmado: negocio.etapa, restantes: 1 }
+}
+
+/**
+ * Uma requisição terminou. Só quando a última termina decide-se o quadro final:
+ * `restaurar` é a etapa que o servidor realmente tem, se o quadro mostra outra; senão null.
+ */
+export function concluirMovimento<T extends Negocio>(
+  p: Pendente<T>,
+  destino: Etapa,
+  ok: boolean,
+): { pendente: Pendente<T> | null; restaurar: Etapa | null } {
+  const confirmado = ok ? destino : p.confirmado
+  const restantes = p.restantes - 1
+  if (restantes > 0) return { pendente: { ...p, confirmado, restantes }, restaurar: null }
+  return { pendente: null, restaurar: confirmado !== p.destino ? confirmado : null }
+}
