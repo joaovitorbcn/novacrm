@@ -1,13 +1,18 @@
 'use client'
 
-import { useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, useSyncExternalStore, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { mensagemErroLogin } from '@/lib/auth/erros-login'
 import { criarClienteNavegador } from '@/lib/supabase/client'
 
+const nadaAssinar = () => () => {}
+
 export function FormularioLogin() {
+  // false no HTML do servidor, true depois da hidratação: antes disso o botão fica
+  // desabilitado, porque o envio nativo não passaria pelo onSubmit.
+  const hidratado = useSyncExternalStore(nadaAssinar, () => true, () => false)
   const [erro, setErro] = useState<string | null>(null)
   const [pendente, setPendente] = useState(false)
   const enviando = useRef(false) // barra o 2º envio antes de o botão desabilitar
@@ -52,7 +57,10 @@ export function FormularioLogin() {
   }
 
   return (
-    <form onSubmit={aoEnviar} className="flex flex-col gap-4">
+    // method="post": se mesmo assim houver envio nativo (Enter antes do JS), a senha vai no
+    // corpo e não na URL (histórico, logs, Referer). O Next não trata esse POST como
+    // action (urlencoded sem next-action) e só renderiza /login de novo.
+    <form method="post" onSubmit={aoEnviar} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">E-mail</Label>
         <Input
@@ -73,7 +81,7 @@ export function FormularioLogin() {
           required
         />
       </div>
-      <Button type="submit" disabled={pendente}>
+      <Button type="submit" disabled={pendente || !hidratado}>
         {pendente ? 'Entrando…' : 'Entrar'}
       </Button>
       {erro && (

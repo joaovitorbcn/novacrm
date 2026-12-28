@@ -47,7 +47,10 @@ export async function atualizarSessao(
   const url = request.nextUrl.clone()
   url.pathname = destino
   url.search = ''
-  const redirecionamento = NextResponse.redirect(url)
+  // 303 para não-GET: o navegador refaz como GET, sem reenviar o corpo (ex.: um POST
+  // nativo do login, com a senha, já logado). Para GET/HEAD fica o 307 padrão.
+  const metodoSeguro = request.method === 'GET' || request.method === 'HEAD'
+  const redirecionamento = NextResponse.redirect(url, metodoSeguro ? 307 : 303)
   // Preserva cookies renovados (senão o token novo se perde).
   respostaSupabase.cookies
     .getAll()
