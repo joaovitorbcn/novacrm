@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useId, useRef, useState } from 'react'
 import {
   DndContext,
@@ -184,7 +185,8 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
     try {
       const r = await moverNegocio(id, destino)
       falhou = !r.ok
-    } catch {
+    } catch (erro) {
+      unstable_rethrow(erro) // redirect da action (ex.: sessão expirou → /login) segue para o Next
       falhou = true
     }
     // Só a última requisição do cartão decide o quadro final (ver concluirMovimento).

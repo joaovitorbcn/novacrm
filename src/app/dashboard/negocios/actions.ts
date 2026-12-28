@@ -2,7 +2,7 @@
 
 import { revalidatePath } from 'next/cache'
 import { aplicarMudancaDeEtapa } from '@/lib/quadro'
-import { criarClienteServidor } from '@/lib/supabase/server'
+import { exigirUsuario } from '@/lib/supabase/server'
 import { ETAPAS, type Etapa, type Resultado } from '@/lib/tipos'
 import { errosDeCampo, negocioSchema } from '@/lib/validacao'
 
@@ -30,12 +30,12 @@ function lerFormulario(form: FormData) {
 }
 
 export async function criarNegocio(form: FormData): Promise<Resultado> {
+  const supabase = await exigirUsuario() // sem sessão → /login
   const lido = lerFormulario(form)
   if (lido.erro) return lido.erro
 
   const { fechado_em } = aplicarMudancaDeEtapa({ etapa: 'lead', fechado_em: null }, lido.dados.etapa, new Date())
 
-  const supabase = await criarClienteServidor()
   const { error } = await supabase.from('negocios').insert({ ...lido.dados, fechado_em })
   if (error) return ERRO_SALVAR
 
@@ -44,10 +44,10 @@ export async function criarNegocio(form: FormData): Promise<Resultado> {
 }
 
 export async function atualizarNegocio(id: string, form: FormData): Promise<Resultado> {
+  const supabase = await exigirUsuario() // sem sessão → /login
   const lido = lerFormulario(form)
   if (lido.erro) return lido.erro
 
-  const supabase = await criarClienteServidor()
   const { data: atual, error: erroLeitura } = await supabase
     .from('negocios')
     .select('etapa, fechado_em')
@@ -70,9 +70,9 @@ export async function atualizarNegocio(id: string, form: FormData): Promise<Resu
 }
 
 export async function moverNegocio(id: string, etapa: Etapa): Promise<Resultado> {
+  const supabase = await exigirUsuario() // sem sessão → /login
   if (!ETAPAS.includes(etapa)) return { ok: false, erro: 'Etapa inválida.' }
 
-  const supabase = await criarClienteServidor()
   const { data: atual, error: erroLeitura } = await supabase
     .from('negocios')
     .select('etapa, fechado_em')
@@ -91,7 +91,7 @@ export async function moverNegocio(id: string, etapa: Etapa): Promise<Resultado>
 }
 
 export async function excluirNegocio(id: string): Promise<Resultado> {
-  const supabase = await criarClienteServidor()
+  const supabase = await exigirUsuario() // sem sessão → /login
   const { data, error } = await supabase.from('negocios').delete().eq('id', id).select('id')
   if (error) return { ok: false, erro: 'Não foi possível excluir o negócio. Tente novamente.' }
   if (!data || data.length === 0) return NAO_ENCONTRADO

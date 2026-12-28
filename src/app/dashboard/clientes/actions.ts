@@ -1,7 +1,7 @@
 'use server'
 
 import { revalidatePath } from 'next/cache'
-import { criarClienteServidor } from '@/lib/supabase/server'
+import { exigirUsuario } from '@/lib/supabase/server'
 import type { Resultado } from '@/lib/tipos'
 import { clienteSchema, errosDeCampo } from '@/lib/validacao'
 
@@ -27,10 +27,10 @@ function lerFormulario(form: FormData) {
 }
 
 export async function criarCliente(form: FormData): Promise<Resultado> {
+  const supabase = await exigirUsuario() // sem sessão → /login
   const lido = lerFormulario(form)
   if (lido.erro) return lido.erro
 
-  const supabase = await criarClienteServidor()
   const { error } = await supabase.from('clientes').insert(lido.dados)
   if (error) return { ok: false, erro: 'Não foi possível salvar o cliente. Tente novamente.' }
 
@@ -39,10 +39,10 @@ export async function criarCliente(form: FormData): Promise<Resultado> {
 }
 
 export async function atualizarCliente(id: string, form: FormData): Promise<Resultado> {
+  const supabase = await exigirUsuario() // sem sessão → /login
   const lido = lerFormulario(form)
   if (lido.erro) return lido.erro
 
-  const supabase = await criarClienteServidor()
   const { data, error } = await supabase.from('clientes').update(lido.dados).eq('id', id).select('id')
   if (error) return { ok: false, erro: 'Não foi possível salvar o cliente. Tente novamente.' }
   if (!data || data.length === 0) return NAO_ENCONTRADO
@@ -52,7 +52,7 @@ export async function atualizarCliente(id: string, form: FormData): Promise<Resu
 }
 
 export async function excluirCliente(id: string): Promise<Resultado> {
-  const supabase = await criarClienteServidor()
+  const supabase = await exigirUsuario() // sem sessão → /login
   const { data, error } = await supabase.from('clientes').delete().eq('id', id).select('id')
   if (error) return { ok: false, erro: 'Não foi possível excluir o cliente. Tente novamente.' }
   if (!data || data.length === 0) return NAO_ENCONTRADO

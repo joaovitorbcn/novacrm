@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { excluirCliente } from '@/app/dashboard/clientes/actions'
@@ -44,7 +45,8 @@ export function ExcluirCliente({
         } else {
           toast.error(r.erro)
         }
-      } catch {
+      } catch (erro) {
+        unstable_rethrow(erro) // redirect da action (ex.: sessão expirou → /login) segue para o Next
         toast.error('Não foi possível excluir o cliente. Tente novamente.')
       }
     })

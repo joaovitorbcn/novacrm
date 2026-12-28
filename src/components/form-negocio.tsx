@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { Check, ChevronsUpDown } from 'lucide-react'
 import { toast } from 'sonner'
@@ -144,7 +145,8 @@ export function FormNegocio({
           setErros(r.campos ?? {})
           toast.error(r.erro)
         }
-      } catch {
+      } catch (erro) {
+        unstable_rethrow(erro) // redirect da action (ex.: sessão expirou → /login) segue para o Next
         toast.error('Não foi possível salvar o negócio. Tente novamente.')
       }
     })
@@ -162,7 +164,8 @@ export function FormNegocio({
           toast.error(r.erro)
           setConfirmando(false)
         }
-      } catch {
+      } catch (erro) {
+        unstable_rethrow(erro) // redirect da action (ex.: sessão expirou → /login) segue para o Next
         toast.error('Não foi possível excluir o negócio. Tente novamente.')
         setConfirmando(false)
       }

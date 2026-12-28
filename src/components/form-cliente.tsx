@@ -1,5 +1,6 @@
 'use client'
 
+import { unstable_rethrow } from 'next/navigation'
 import { useState, useTransition, type FormEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
 import { atualizarCliente, criarCliente } from '@/app/dashboard/clientes/actions'
@@ -72,7 +73,8 @@ export function FormCliente({ cliente, children }: { cliente?: Cliente; children
           setErros(r.campos ?? {})
           toast.error(r.erro)
         }
-      } catch {
+      } catch (erro) {
+        unstable_rethrow(erro) // redirect da action (ex.: sessão expirou → /login) segue para o Next
         toast.error('Não foi possível salvar o cliente. Tente novamente.')
       }
     })

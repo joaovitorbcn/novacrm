@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { decidirRedirecionamento } from '@/lib/auth/rotas'
+import { decidirRedirecionamento, ehAcaoServidor } from '@/lib/auth/rotas'
 
 export async function atualizarSessao(
   request: NextRequest,
@@ -35,7 +35,13 @@ export async function atualizarSessao(
   const { data } = await supabase.auth.getClaims()
   const logado = !!data?.claims
 
-  const destino = decidirRedirecionamento(request.nextUrl.pathname, logado)
+  // Server Actions passam (com os cookies renovados): sem sessão, a própria action
+  // faz redirect('/login'), que o cliente segue; um 307 aqui só quebraria a action.
+  const destino = decidirRedirecionamento(
+    request.nextUrl.pathname,
+    logado,
+    ehAcaoServidor(request.method, request.headers),
+  )
   if (!destino) return respostaSupabase
 
   const url = request.nextUrl.clone()
