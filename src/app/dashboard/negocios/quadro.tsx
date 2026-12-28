@@ -6,7 +6,7 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   useDraggable,
   useDroppable,
@@ -134,7 +134,10 @@ export function Quadro({ quadro: quadroServidor, clientes }: { quadro: DadosQuad
   }
 
   const sensores = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    // Mouse e toque separados: o PointerSensor também pega o toque (pointerdown vem antes
+    // do touchstart) e ignoraria o atraso do TouchSensor; o navegador rolaria o quadro e
+    // cancelaria o arraste. Toque: segurar 200 ms arrasta; deslizar antes disso rola.
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 200, tolerance: 5 } }),
     useSensor(KeyboardSensor, {
       keyboardCodes: { start: ['Space'], cancel: ['Escape'], end: ['Space', 'Tab'] },
