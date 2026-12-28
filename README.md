@@ -69,7 +69,14 @@ Atenções:
 npm run seed:gerar -- <seu e-mail>
 ```
 
-Isso escreve `supabase/seed.local.sql` (ignorado pelo Git, pois contém seu e-mail). Abra o arquivo, copie o conteúdo, cole no *SQL Editor* do Supabase e clique em **Run**. O e-mail precisa ser o do usuário criado no passo 1.
+Isso escreve `supabase/seed.local.sql` (ignorado pelo Git, pois contém seu e-mail). Para aplicar, escolha um caminho:
+
+- **Pela CLI** (depois do `login` e do `link` do passo 2): `npx supabase db query --remote --file supabase/seed.local.sql --yes`
+- **Pelo painel**: abra o arquivo, copie o conteúdo, cole no *SQL Editor* do Supabase e clique em **Run**.
+
+O e-mail precisa ser o do usuário criado no passo 1 (em *Authentication → Users* do **mesmo projeto**). Se aparecer "Usuário não encontrado", o usuário não existe nesse projeto. O seed é reexecutável: ele apaga os clientes (e negócios) desse usuário antes de inserir os novos.
+
+> Esqueceu a senha do usuário do app? No *SQL Editor*, rode `update auth.users set encrypted_password = extensions.crypt('NOVA_SENHA', extensions.gen_salt('bf')), updated_at = now() where email = '<seu e-mail>';` e depois apague a query do editor. Os links de "recuperar senha" e "magic link" não funcionam neste app (ele não tem a página que os recebe).
 
 ### 4. Conferir a RLS
 
@@ -77,7 +84,7 @@ Isso escreve `supabase/seed.local.sql` (ignorado pelo Git, pois contém seu e-ma
 node scripts/verificar-rls.mjs
 ```
 
-Deve mostrar que, sem login, a chave pública lê **0 linhas**.
+Deve terminar com `RLS ok: nenhum dado visível sem login`. Cada tabela aparece como `ok (acesso negado)` (o papel anônimo não tem permissão nenhuma) ou `ok (0 linhas)`. Qualquer outra saída, inclusive "Invalid API key", indica problema.
 
 ## Publicar no Easypanel (Docker)
 
@@ -97,13 +104,28 @@ O `Dockerfile` usa `node:26-slim`, gera a versão *standalone* do Next.js e roda
 
 ### 2. Criar o serviço no Easypanel
 
-1. *Create Service → App*.
-2. *Source*: GitHub (ou Git com a URL pública do repositório, sem token), branch `main`.
-3. *Build*: escolha **Dockerfile**.
-4. Em **Environment**, defina as duas variáveis (`NEXT_PUBLIC_SUPABASE_URL` e `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`).
-5. Se o serviço tiver um campo **Build Args** (ou opção de variável "em tempo de build"), preencha as **mesmas duas** variáveis ali também. Algumas versões do Easypanel repassam o Environment ao build automaticamente; outras exigem o campo de build args. Preencher nos dois lugares cobre os dois casos.
-6. Em **Domains**, aponte o seu domínio para a porta **3000**.
-7. Clique em **Deploy** e acompanhe o log. Se aparecer o erro do `test -n`, as variáveis não chegaram ao build: revise o passo 5.
+Caminho testado no Easypanel v2.38 (interface em português). Não é preciso domínio próprio: o Easypanel gera um endereço gratuito `https://<projeto>-<app>.<id>.easypanel.host` com HTTPS.
+
+> Se a VPS foi contratada com o modelo "Easypanel" (ex.: Hostinger) mas o painel não abre em `http://<IP-da-VPS>:3000`, confira se está na conta certa do provedor e se o sistema instalado é mesmo o modelo com Easypanel. Também dá para instalar por comando no terminal da VPS: `curl -sSL https://get.easypanel.io | sh`.
+
+1. No **Painel**, em *Projetos*, clique em **Novo**, dê o nome `novacrm` e clique em **Criar**.
+2. Dentro do projeto, em *Serviços*, escolha **Aplicativo**, dê o nome `novacrm` e clique em **Criar**.
+3. **Fonte**: escolha **Git** (não precisa conectar a conta do GitHub, porque o repositório é público):
+   - *URL do Repositório*: `https://github.com/<seu-usuario>/<seu-repo>.git`
+   - *Ramo*: `main`
+   - *Caminho de Build*: `/`
+   - Clique em **Salvar**.
+4. **Construção**: escolha **Dockerfile**, em *Arquivo* informe `Dockerfile` e clique em **Salvar**.
+5. **Ambiente**: cole as duas linhas abaixo, com os seus valores, e clique em **Salvar**:
+
+   ```
+   NEXT_PUBLIC_SUPABASE_URL=https://<seu-ref>.supabase.co
+   NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_...
+   ```
+
+   Basta preencher aqui: o Easypanel repassa essas variáveis ao `docker build` automaticamente (não há campo separado de Build Args).
+6. **Domínios**: o Easypanel já cria o endereço gratuito, mas apontando para a porta **80**. Clique em **Editar** nesse domínio, troque a *Porta* do destino para **3000** e clique em **Salvar**. Sem isso o endereço não abre o app.
+7. Clique em **Implantar** e acompanhe em **View Logs**. O build leva cerca de 1 a 2 minutos e termina com `### Success`. Se aparecer o erro do `test -n`, as variáveis não chegaram ao build: revise o passo 5.
 
 ### 3. Configurar a URL no Supabase
 
@@ -111,7 +133,7 @@ O `Dockerfile` usa `node:26-slim`, gera a versão *standalone* do Next.js e roda
 
 ### 4. Atualizar depois (redeploy)
 
-- **Manual**: botão **Deploy** no serviço do Easypanel.
+- **Manual**: envie as mudanças para o GitHub (`git push`) e clique em **Implantar** no serviço do Easypanel.
 - **Automático**: copie o *Deploy Webhook* do Easypanel e cadastre em GitHub → *Settings → Webhooks* (evento `push`).
 
 Se mudar as variáveis `NEXT_PUBLIC_*`, faça um novo build (um restart não basta).
