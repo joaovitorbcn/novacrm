@@ -10,10 +10,10 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table'
 import { formatarData } from '@/lib/formato'
-import { normalizarPagina } from '@/lib/paginacao'
+import { normalizarPagina, paginaDeRecuo, totalDePaginas } from '@/lib/paginacao'
 import { criarClienteServidor } from '@/lib/supabase/server'
 import { ROTULO_STATUS, STATUS_CLIENTE, type Cliente, type StatusCliente } from '@/lib/tipos'
-import { escaparBusca } from '@/lib/validacao'
+import { filtroBuscaClientes } from '@/lib/validacao'
 
 const POR_PAGINA = 20
 
@@ -41,7 +41,9 @@ function hrefPagina(q: string, status: string, pagina: number) {
 
 async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }) {
   const sp = await searchParams
-  const q = escaparBusca(um(sp.q))
+  // Termo como digitado: vai assim nos links de paginação; o filtro escapa o que precisa.
+  const q = um(sp.q)
+  const filtro = filtroBuscaClientes(q)
   const statusBruto = um(sp.status)
   const status = (STATUS_CLIENTE as string[]).includes(statusBruto) ? statusBruto : ''
   const pagina = normalizarPagina(um(sp.pagina))
@@ -49,7 +51,7 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
 
   const supabase = await criarClienteServidor()
   let consulta = supabase.from('clientes').select('*, negocios(count)', { count: 'exact' })
-  if (q) consulta = consulta.or(`nome.ilike.%${q}%,empresa.ilike.%${q}%`)
+  if (filtro) consulta = consulta.or(filtro)
   if (status) consulta = consulta.eq('status', status)
   const { data, count, error } = await consulta
     .order('nome')
@@ -59,10 +61,10 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
   if (error?.code === 'PGRST103') {
     // Página além do fim (ex.: excluiu o último da última página): volta à última válida.
     let contagem = supabase.from('clientes').select('id', { count: 'exact', head: true })
-    if (q) contagem = contagem.or(`nome.ilike.%${q}%,empresa.ilike.%${q}%`)
+    if (filtro) contagem = contagem.or(filtro)
     if (status) contagem = contagem.eq('status', status)
     const { count: n } = await contagem
-    redirect(hrefPagina(q, status, Math.max(1, Math.ceil((n ?? 0) / POR_PAGINA))))
+    redirect(hrefPagina(q, status, totalDePaginas(n ?? 0, POR_PAGINA)))
   }
   if (error) {
     return <p className="text-sm text-destructive">Não foi possível carregar os clientes. Tente novamente.</p>
@@ -70,7 +72,11 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
 
   const clientes = (data ?? []) as ClienteComContagem[]
   const total = count ?? 0
-  const totalPaginas = Math.max(1, Math.ceil(total / POR_PAGINA))
+  const totalPaginas = totalDePaginas(total, POR_PAGINA)
+  // Offset igual ao total (ex.: excluiu o único cliente da última página): o PostgREST
+  // responde 206 com [] e sem erro, não PGRST103. Também volta à última página válida.
+  const recuo = clientes.length === 0 ? paginaDeRecuo(pagina, total, POR_PAGINA) : null
+  if (recuo !== null) redirect(hrefPagina(q, status, recuo))
 
   return (
     <>
@@ -90,7 +96,7 @@ async function ListaClientes({ searchParams }: { searchParams: Promise<Params> }
             {clientes.length === 0 ? (
               <TableRow>
                 <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
-                  {q || status ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
+                  {filtro || status ? 'Nenhum cliente encontrado.' : 'Nenhum cliente cadastrado ainda.'}
                 </TableCell>
               </TableRow>
             ) : (

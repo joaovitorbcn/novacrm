@@ -35,9 +35,23 @@ export function parseValorBRL(texto: string): number | null {
   return Number.isFinite(n) && n >= 0 ? n : null
 }
 
-/** Remove caracteres que quebram o filtro `.or(...)` do PostgREST ou funcionam como curinga. */
-export function escaparBusca(termo: string): string {
-  return termo.replace(/[,()%*_\\":]/g, ' ').replace(/\s+/g, ' ').trim()
+/**
+ * Filtro `.or(...)` do PostgREST que procura o termo, literalmente e sem diferenciar
+ * maiúsculas, em `nome` ou `empresa`; termo vazio → null.
+ *
+ * Usa `imatch` (regex `~*`) e não `ilike`: no `ilike` o PostgREST troca todo `*` por `%`,
+ * então um `*` digitado nunca casaria literalmente. Na regex, todo caractere que não é
+ * letra, dígito, marca ou espaço recebe `\` (em ARE, `\` + não alfanumérico = o próprio
+ * caractere), o que neutraliza `.`, `*`, `%`, `(`, `\` etc.; `%` e `_` já não são curingas
+ * em regex. O valor vai entre aspas duplas, com `\` e `"` escapados, para vírgulas,
+ * parênteses e `:` não quebrarem o filtro.
+ */
+export function filtroBuscaClientes(termo: string): string | null {
+  const t = termo.trim()
+  if (!t) return null
+  const regex = t.replace(/[^\p{L}\p{N}\p{M}\s]/gu, '\\$&')
+  const valor = `"${regex.replace(/[\\"]/g, '\\$&')}"`
+  return `nome.imatch.${valor},empresa.imatch.${valor}`
 }
 
 /** Confirma que `AAAA-MM-DD` é um dia real do calendário. */

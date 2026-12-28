@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import {
   clienteSchema,
   errosDeCampo,
-  escaparBusca,
+  filtroBuscaClientes,
   negocioSchema,
   parseValorBRL,
 } from './validacao'
@@ -24,14 +24,49 @@ describe('parseValorBRL', () => {
   })
 })
 
-describe('escaparBusca', () => {
-  it('remove caracteres que quebram o filtro', () => {
-    expect(escaparBusca('Silva, (Ltda) 100%')).toBe('Silva Ltda 100')
-    expect(escaparBusca('"Alfa": Tech')).toBe('Alfa Tech')
-    expect(escaparBusca('a*b\\c')).toBe('a b c')
-    expect(escaparBusca('a_b')).toBe('a b')
-    expect(escaparBusca('_')).toBe('')
-    expect(escaparBusca('  ')).toBe('')
+/** Desfaz as aspas do PostgREST (`\x` → `x`) e devolve a regex de cada coluna. */
+function regexesDoFiltro(filtro: string): RegExp[] {
+  const partes = [...filtro.matchAll(/(nome|empresa)\.imatch\."((?:[^"\\]|\\.)*)"/g)]
+  expect(partes.map((p) => p[1])).toEqual(['nome', 'empresa'])
+  // Fora do modo `u`, a regex do JS também trata `\` + não alfanumérico como o próprio caractere (igual à ARE do Postgres).
+  return partes.map((p) => new RegExp(p[2].replace(/\\(.)/g, '$1'), 'i'))
+}
+
+describe('filtroBuscaClientes', () => {
+  it('termo vazio não filtra', () => {
+    expect(filtroBuscaClientes('')).toBeNull()
+    expect(filtroBuscaClientes('   ')).toBeNull()
+  })
+  it('monta o filtro entre aspas, mantendo vírgula e espaço', () => {
+    expect(filtroBuscaClientes('Silva, Souza')).toBe(
+      String.raw`nome.imatch."Silva\\, Souza",empresa.imatch."Silva\\, Souza"`,
+    )
+    expect(filtroBuscaClientes('  Ana  ')).toBe('nome.imatch."Ana",empresa.imatch."Ana"')
+    expect(filtroBuscaClientes('São João')).toBe('nome.imatch."São João",empresa.imatch."São João"')
+  })
+  it('escapa aspas e barras invertidas dentro das aspas', () => {
+    expect(filtroBuscaClientes('a"b')).toBe(String.raw`nome.imatch."a\\\"b",empresa.imatch."a\\\"b"`)
+    expect(filtroBuscaClientes('a\\b')).toBe(String.raw`nome.imatch."a\\\\b",empresa.imatch."a\\\\b"`)
+  })
+  it('casa literalmente, sem curingas', () => {
+    const casos: [string, string, string][] = [
+      // termo, deve casar, não deve casar
+      ['Silva, Souza', 'Silva, Souza & Cia', 'Silva Souza'],
+      ['100%', 'Desconto 100% Ltda', '1000 Ltda'],
+      ['a_b', 'xa_bx', 'axb'],
+      ['a*b', 'a*b', 'aaab'],
+      ['a.b', 'A.B', 'axb'],
+      ['(Ltda)', 'Alfa (Ltda)', 'Alfa Ltda'],
+      ['"Alfa": Tech', '"alfa": tech', 'Alfa Tech'],
+      ['a\\b', 'a\\b', 'ab'],
+      ['[x]+?^$|{2}', 'z[x]+?^$|{2}z', 'xx'],
+    ]
+    for (const [termo, sim, nao] of casos) {
+      for (const r of regexesDoFiltro(filtroBuscaClientes(termo)!)) {
+        expect(r.test(sim), `${termo} ~ ${sim}`).toBe(true)
+        expect(r.test(nao), `${termo} !~ ${nao}`).toBe(false)
+      }
+    }
   })
 })
 
