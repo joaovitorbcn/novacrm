@@ -1,6 +1,6 @@
 import { createServerClient } from '@supabase/ssr'
 import { NextResponse, type NextRequest } from 'next/server'
-import { decidirRedirecionamento, ehAcaoServidor } from '@/lib/auth/rotas'
+import { decidirRedirecionamento, ehAcaoServidor, estadoSessao } from '@/lib/auth/rotas'
 
 export async function atualizarSessao(
   request: NextRequest,
@@ -32,14 +32,15 @@ export async function atualizarSessao(
   )
 
   // Valida o token (não confiar só em getSession) e renova se preciso.
-  const { data } = await supabase.auth.getClaims()
-  const logado = !!data?.claims
+  // Falha temporária (Supabase fora do ar, 5xx) não desloga: a sessão fica
+  // "indeterminada" e a página tenta carregar (ou mostra "Tentar novamente").
+  const { data, error } = await supabase.auth.getClaims()
 
   // Server Actions passam (com os cookies renovados): sem sessão, a própria action
   // faz redirect('/login'), que o cliente segue; um 307 aqui só quebraria a action.
   const destino = decidirRedirecionamento(
     request.nextUrl.pathname,
-    logado,
+    estadoSessao(data, error),
     ehAcaoServidor(request.method, request.headers),
   )
   if (!destino) return respostaSupabase
