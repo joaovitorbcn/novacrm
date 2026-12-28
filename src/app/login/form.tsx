@@ -1,16 +1,58 @@
 'use client'
 
-import { useActionState } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
-import { entrar } from './actions'
+import { mensagemErroLogin } from '@/lib/auth/erros-login'
+import { criarClienteNavegador } from '@/lib/supabase/client'
 
 export function FormularioLogin() {
-  const [estado, acao, pendente] = useActionState(entrar, {})
+  const [erro, setErro] = useState<string | null>(null)
+  const [pendente, setPendente] = useState(false)
+  const enviando = useRef(false) // barra o 2º envio antes de o botão desabilitar
+
+  // O login sai do navegador (não de uma Server Action): o limite de tentativas do
+  // Supabase Auth, que é por IP, vale para cada visitante e não para o servidor da app.
+  async function aoEnviar(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    if (enviando.current) return
+    enviando.current = true
+    const form = e.currentTarget
+    const dados = new FormData(form)
+    const email = String(dados.get('email') ?? '').trim()
+
+    setPendente(true)
+    setErro(null)
+    let mensagem: string | null
+    try {
+      const { error } = await criarClienteNavegador().auth.signInWithPassword({
+        email,
+        password: String(dados.get('senha') ?? ''),
+      })
+      mensagem = error ? mensagemErroLogin(error) : null
+    } catch (falha) {
+      mensagem = mensagemErroLogin(falha)
+    }
+
+    if (mensagem === null) {
+      // Cookies da sessão já gravados pelo createBrowserClient. Carregamento completo:
+      // o proxy e os Server Components leem os cookies novos, sem cache do roteador
+      // da época deslogada; `replace` tira o /login do histórico. O botão segue
+      // "Entrando…" até a página trocar.
+      window.location.replace('/dashboard')
+      return
+    }
+    // Mantém o e-mail; só a senha é apagada.
+    const senha = form.elements.namedItem('senha')
+    if (senha instanceof HTMLInputElement) senha.value = ''
+    setErro(mensagem)
+    setPendente(false)
+    enviando.current = false
+  }
 
   return (
-    <form action={acao} className="flex flex-col gap-4">
+    <form onSubmit={aoEnviar} className="flex flex-col gap-4">
       <div className="flex flex-col gap-2">
         <Label htmlFor="email">E-mail</Label>
         <Input
@@ -34,9 +76,9 @@ export function FormularioLogin() {
       <Button type="submit" disabled={pendente}>
         {pendente ? 'Entrando…' : 'Entrar'}
       </Button>
-      {estado.erro && (
+      {erro && (
         <p role="alert" className="text-sm text-red-500">
-          {estado.erro}
+          {erro}
         </p>
       )}
     </form>
